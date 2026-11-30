@@ -46,8 +46,14 @@ Then **confirm the SNS subscription email** so alarms reach you, and open the `s
 
 ### 3. GitHub
 1. Push this repository to GitHub.
-2. Protect `main`: require a pull request, 1 approval, and the **Static checks and tests** status check.
-3. Create the environment **dev** with yourself as a required reviewer.
+2. Protect `main` with a branch ruleset (**Settings → Rules → Rulesets**), with an empty bypass list:
+   - restrict deletions and block force pushes
+   - require a pull request (0 approvals with one maintainer, 1 once there are two)
+   - require the **Static checks and tests** and **Secret scan** checks, on an up-to-date branch
+3. Create the environment **dev**:
+   - add yourself as a required reviewer
+   - untick "Allow administrators to bypass"
+   - allow deployments from `main` only
 4. Add these repository **variables**: `AWS_PLAN_ROLE_ARN` and `AWS_APPLY_ROLE_ARN` (from the outputs), `TF_STATE_BUCKET`, `TF_STATE_KMS_KEY_ARN`, `OWNER` (a handle, not an email).
 5. Add these repository **secrets**: `ALERT_EMAIL`, and optionally `TF_VAR_VANTA`.
 6. Under **Settings → Code security**, turn on **secret scanning** and **push protection**.
