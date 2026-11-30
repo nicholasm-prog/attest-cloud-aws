@@ -6,12 +6,18 @@ variable "region" {
 
 variable "owner" {
   type        = string
-  description = "Person accountable for these resources (Owner and VantaOwner tags)."
+  description = "Handle of the person accountable for these resources (Owner and VantaOwner tags). Tags appear in plan output, which is public for this repository, so use a handle, not an email."
+
+  validation {
+    condition     = !strcontains(var.owner, "@")
+    error_message = "owner must be a handle, not an email address: tags appear in public plan output."
+  }
 }
 
 variable "alert_email" {
   type        = string
   description = "Email for security alarms and budget alerts."
+  sensitive   = true
 }
 
 variable "monthly_budget_usd" {

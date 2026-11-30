@@ -49,6 +49,8 @@ Maps the SOC 2 Trust Services Criteria (2017, revised points of focus 2022) to w
 | CC8.1 | Changes are peer-reviewed | Branch protection on `main` with 1 required approval | GH, V (GitHub tests) |
 | CC8.1 | Changes are tested before release | CI: `fmt`, `terraform test`, Checkov, pytest, plan posted on the PR | GH |
 | CC8.1 | Separation of duties for deploys | Read-only plan role for PRs; apply role only from the protected `dev` environment | TF, GH |
+| CC8.1 | No secrets enter the repository | gitleaks over full history on every PR and push; `.gitignore` for tfvars, backend config, state and `.env` | GH |
+| CC8.1 | CI supply chain is controlled | Actions pinned to commit SHAs; Dependabot updates via reviewed PRs; secrets only in jobs that talk to AWS | GH |
 | CC8.1 | Drift is detected and reverted | Daily drift-check job (`plan -detailed-exitcode`), Vanta/Prowler scans; revert via manual apply; see `drift-scenarios/` | GH, V, P |
 
 ## Availability (A1)
@@ -69,3 +71,5 @@ Maps the SOC 2 Trust Services Criteria (2017, revised points of focus 2022) to w
 | Audit bucket has no Object Lock | Keeps `terraform destroy` working in a learning account | Enable Object Lock in GOVERNANCE or COMPLIANCE mode |
 | Single region, single account | Free-tier budget | AWS Organizations with separate log-archive and security accounts |
 | Lambda code not signed | Needs AWS Signer setup | `aws_signer_signing_profile` + `code_signing_config_arn` |
+| Apply runs a fresh plan, not the plan reviewed on the PR | Simpler pipeline; the concurrency group serializes runs and the `dev` approval gate shows the job | Save the PR plan as an artifact and apply that exact plan file |
+| Public repository: Actions logs show full plans (account ID, ARNs) | Portfolio project; sensitive variables are masked, and PR comments list resources only | Make the repository private |

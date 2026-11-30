@@ -32,7 +32,7 @@ bootstrap/               remote state bucket (run once)
 ```powershell
 $env:AWS_PROFILE = "attestcloud-admin"
 terraform -chdir=bootstrap init
-terraform -chdir=bootstrap apply -var="owner=you@example.com"
+terraform -chdir=bootstrap apply -var="owner=your-github-handle"
 ```
 
 ### 2. Dev environment
@@ -48,8 +48,10 @@ Then **confirm the SNS subscription email** so alarms reach you, and open the `s
 1. Push this repository to GitHub.
 2. Protect `main`: require a pull request, 1 approval, and the **Static checks and tests** status check.
 3. Create the environment **dev** with yourself as a required reviewer.
-4. Add these repository **variables**: `AWS_PLAN_ROLE_ARN` and `AWS_APPLY_ROLE_ARN` (from the outputs), `TF_STATE_BUCKET`, `TF_STATE_KMS_KEY_ARN`, `OWNER`.
+4. Add these repository **variables**: `AWS_PLAN_ROLE_ARN` and `AWS_APPLY_ROLE_ARN` (from the outputs), `TF_STATE_BUCKET`, `TF_STATE_KMS_KEY_ARN`, `OWNER` (a handle, not an email).
 5. Add these repository **secrets**: `ALERT_EMAIL`, and optionally `TF_VAR_VANTA`.
+6. Under **Settings → Code security**, turn on **secret scanning** and **push protection**.
+7. Under **Settings → Actions → General**, require approval to run workflows for all outside collaborators.
 
 From now on, change infrastructure only through pull requests.
 
@@ -60,11 +62,10 @@ From now on, change infrastructure only through pull requests.
 
 ## Local checks
 ```powershell
-terraform fmt -recursive
-terraform -chdir=modules/security-baseline init -backend=false; terraform -chdir=modules/security-baseline test
-uv run --group dev pytest
-uv run --group dev checkov --config-file .checkov.yaml
+git config core.hooksPath .githooks   # once per clone: runs the checks before every commit
+uv run python scripts/check.py        # every check: fmt, validate, terraform test, pytest, Checkov
 ```
+See [PROCESS.md](PROCESS.md) for how changes are planned, checked and committed.
 
 ## Cost
 This is designed to stay within the AWS Free Plan credits: no NAT Gateway, EC2, RDS or EKS. The ongoing costs are a few KMS keys (about $1/month each), and GuardDuty, Security Hub and Config after their trials (usually a few dollars a month at this size). A $10 budget alert is built in.

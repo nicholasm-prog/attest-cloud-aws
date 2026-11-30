@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs every offline check before each commit.
+# Turn it on once per clone:  git config core.hooksPath .githooks
+# Never bypass it with --no-verify (see PROCESS.md).
+exec uv run python scripts/check.py

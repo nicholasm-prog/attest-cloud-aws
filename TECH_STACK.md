@@ -10,7 +10,9 @@ AttestCloud is AWS infrastructure written in Terraform that is built to pass SOC
 - `envs/dev/`: the only environment for now. It composes the modules, sets the S3 backend and tags every resource through the provider's `default_tags`: `Project`, `Environment`, `Owner`, plus Vanta's tags `VantaOwner`, `VantaDescription`, `VantaContainsUserData` and `VantaNonProd`.
 - `app/`: the workload being audited. A static site in S3 behind CloudFront (Origin Access Control, TLS only), and Python Lambda functions behind API Gateway that store data in DynamoDB with point-in-time recovery on. Each Lambda has its own least-privilege IAM role. Terraform packages the Lambda code with `archive_file`; there is no separate build tool.
 - `.github/workflows/`: GitHub Actions sign in to AWS through OIDC, so there are no stored access keys.
-  - On every pull request: `terraform fmt -check`, `validate`, `plan`, and a Checkov scan. The plan is posted as a PR comment.
+  - On every pull request: a gitleaks secret scan, and `scripts/check.py` (fmt, validate, `terraform test`, pytest, Checkov), then a `plan` whose list of changing resources is posted as a PR comment.
+  - Third-party actions are pinned to commit SHAs, and Dependabot keeps them, the providers and the Python packages current.
+  - Secrets go only to the jobs that talk to AWS.
   - On merge to `main`: `apply`.
   - Branch protection requires one approving review and passing checks. These pull requests are the change-management evidence for SOC 2 CC8.1.
 - `compliance/`: the GRC side of the project.

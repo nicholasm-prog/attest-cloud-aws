@@ -11,6 +11,7 @@ variable "name_prefix" {
 variable "alert_email" {
   type        = string
   description = "Email that receives security alarms and budget alerts (confirm the SNS subscription email after apply)."
+  sensitive   = true
 
   validation {
     condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.alert_email))

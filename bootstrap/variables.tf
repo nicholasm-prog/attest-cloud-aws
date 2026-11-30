@@ -17,5 +17,10 @@ variable "name_prefix" {
 
 variable "owner" {
   type        = string
-  description = "Email or handle of the person accountable for these resources (used in Owner and VantaOwner tags)."
+  description = "Handle of the person accountable for these resources (used in Owner and VantaOwner tags); not an email."
+
+  validation {
+    condition     = !strcontains(var.owner, "@")
+    error_message = "owner must be a handle, not an email address."
+  }
 }

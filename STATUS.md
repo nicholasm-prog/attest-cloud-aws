@@ -51,10 +51,20 @@ Composes the modules and sets the S3 backend (bucket and key come from a git-ign
 - `app/site/index.html`: in AttestCloud's brand. It shows the API's health and lists how the page is protected.
 
 ### `.github/workflows/terraform.yml`
-Four jobs. The table below shows each trigger. The repository variables and secrets it needs are listed at the top of the file.
+Five jobs; the table below shows each trigger. The repository variables and secrets it needs are listed at the top of the file.
+- Every action is pinned to a full commit hash.
+- Secrets and `TF_VAR_*` go only to the plan, drift and apply jobs, never to the checks job, which runs code from the pull request.
+- Checkouts don't keep the GitHub token.
+- The PR comment lists only the changing resources, not attribute values.
+
+`.github/dependabot.yml` keeps the actions, the Terraform providers and the uv packages up to date.
+
+### `scripts/check.py` and `.githooks/pre-commit`
+- `scripts/check.py` runs every offline check in about 3 minutes, and prints a summary. CI runs it too.
+- `.githooks/pre-commit` runs it on every commit. Turn the hook on with `git config core.hooksPath .githooks`; it's on in this clone.
 
 ### `compliance/`
-- `control-matrix.md`: maps 30 controls to SOC 2 criteria CC1–CC9 and A1, each with its evidence source, plus six known gaps.
+- `control-matrix.md`: maps 32 controls to SOC 2 criteria CC1–CC9 and A1, each with its evidence source, plus eight known gaps.
 - `policies/`: four policies (access control, change management, incident response, backup and recovery).
 - `evidence/`: the layout for saved evidence.
 - `drift-scenarios/`:
@@ -69,28 +79,24 @@ Four jobs. The table below shows each trigger. The repository variables and secr
 
 ## Verified
 
-Checked locally on 2026-11-30 with Terraform 1.17.2, AWS provider 6.74.0, uv 0.13.10 and Python 3.12.16:
+Checked locally on 2026-11-30 with `uv run python scripts/check.py` (24 of 24 steps passed, about 3 minutes), using Terraform 1.17.2, AWS provider 6.74.0, uv 0.13.10 and Python 3.12.16:
 
 | Check | Result |
 |---|---|
 | `terraform fmt -check -recursive` | Clean |
 | `terraform validate` (5 modules, `envs/dev`, `bootstrap`, `drift-scenarios`) | All 8 valid |
 | `terraform test` (mock providers, no AWS account) | 18 of 18 pass: security-baseline 5, secure-serverless-app 4, iam-identity 3, network 3, vanta-integration 3 |
-| `uv run --group dev pytest` | 8 of 8 pass |
-| `uv run --group dev checkov --config-file .checkov.yaml` | 330 passed, 0 failed, 11 skipped |
+| pytest | 8 of 8 pass |
+| Checkov (`.checkov.yaml`) | 330 passed, 0 failed, 11 skipped |
+| Secret and personal-data scan | No keys, tokens or passwords found. Emails and account IDs are placeholders only (`you@example.com`, `123456789012`) |
+
+Not checked locally: the gitleaks and workflow changes. They run only in GitHub Actions.
 
 The mock-provider tests prove the configuration says the right thing, such as encryption on, IAM auth on `/items`, and the apply role trusting only the `dev` environment. They can't catch problems only AWS would raise, such as a key policy AWS rejects or an IAM permission that's missing at apply time.
 
 ## Running it
 
-**Offline checks** (no AWS account needed):
-```powershell
-terraform fmt -check -recursive
-terraform -chdir=modules/security-baseline init -backend=false; terraform -chdir=modules/security-baseline test
-uv run --group dev pytest
-uv run --group dev checkov --config-file .checkov.yaml
-```
-Repeat the `init` and `test` lines for each module.
+**Offline checks** (no AWS account needed): `uv run python scripts/check.py`. It needs Terraform on PATH, or its path in `TERRAFORM`.
 
 On Windows, a very long folder path can push files in the Python environment past the 260-character limit, and they get silently skipped. Signs of it: `ModuleNotFoundError` from inside `botocore`, or Terraform's "Filename too long" warnings. Either keep the repo in a short path, or set `UV_PROJECT_ENVIRONMENT` to a short folder.
 
@@ -132,8 +138,9 @@ On Windows, a very long folder path can push files in the Python environment pas
 
 | Job | Trigger | AWS role | What it does |
 |---|---|---|---|
-| Static checks and tests | Every run | none | `fmt`, `init` + `validate` + `test` for each module, pytest, Checkov |
-| Plan (read-only) | Pull request to `main` | plan | `terraform plan`, then posts the plan to the PR |
+| Secret scan | Every run except the daily schedule | none | gitleaks over the full git history |
+| Static checks and tests | Every run | none | `scripts/check.py`: fmt, `init` + `validate` for all 8 configurations, `terraform test`, pytest, Checkov |
+| Plan (read-only) | Pull request to `main` | plan | `terraform plan`, then posts the list of changing resources to the PR |
 | Drift check (read-only) | Daily at 06:17 UTC | plan | `plan -detailed-exitcode`; fails if AWS no longer matches `main` |
 | Apply (protected environment) | Push to `main`, or a manual run | apply, in the `dev` environment | `terraform apply` |
 
@@ -144,6 +151,8 @@ On Windows, a very long folder path can push files in the Python environment pas
   - Branch protection isn't set on `main`.
   - The `dev` environment has no required reviewers. GitHub creates it on the first apply run, and it stays unprotected until a reviewer is added.
   - The repository variables and secrets aren't set.
+  - Secret scanning, push protection and approval for outside collaborators' workflows aren't turned on.
+  - The approval question is undecided. GitHub won't let you approve your own pull request, so with one maintainer, "1 required approval" on `main` blocks every merge. Either add a second reviewer, or let admins bypass the rule and record that as a known gap.
   
   Until these are in place, the Apply job fails on every push to `main`, and the workflow runs since the first push haven't been reviewed.
 - **No evidence yet.** Vanta isn't connected and Prowler hasn't been run, so `compliance/evidence/` is empty.
