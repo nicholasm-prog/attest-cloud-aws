@@ -1,0 +1,186 @@
+# Change management pipeline (SOC 2 CC8.1)
+#   pull request -> fmt, module tests, Checkov, Lambda tests, plan (read-only role), plan posted as a comment
+#   merge to main -> apply in the protected "dev" environment (requires an approving reviewer)
+#   daily schedule -> drift check: plan with the read-only role; the job fails if AWS no longer matches main
+#   manual run    -> re-apply main (used to revert console drift)
+#
+# Repository settings this workflow expects:
+#   Variables: AWS_PLAN_ROLE_ARN, AWS_APPLY_ROLE_ARN, TF_STATE_BUCKET, TF_STATE_KMS_KEY_ARN, OWNER
+#   Secrets:   ALERT_EMAIL, TF_VAR_VANTA (optional, HCL like {aws_account_id="...",external_id="..."})
+#   Environment "dev" with required reviewers; branch protection on main.
+
+name: terraform
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * *" # daily drift check
+  workflow_dispatch: # re-apply main, e.g. to revert console drift
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-dev
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TERRAFORM_VERSION: "^1.10.0"
+  TF_VAR_owner: ${{ vars.OWNER }}
+  TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+  TF_VAR_github_repository: ${{ github.repository }}
+  TF_VAR_state_bucket_name: ${{ vars.TF_STATE_BUCKET }}
+  TF_VAR_state_kms_key_arn: ${{ vars.TF_STATE_KMS_KEY_ARN }}
+  TF_VAR_vanta: ${{ secrets.TF_VAR_VANTA || 'null' }}
+
+jobs:
+  checks:
+    name: Static checks and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+
+      - name: Terraform format
+        run: terraform fmt -check -recursive -diff
+
+      - name: Module tests (mock provider, no AWS access)
+        run: |
+          for dir in modules/*/; do
+            echo "::group::$dir"
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+            if [ -d "$dir/tests" ]; then terraform -chdir="$dir" test; fi
+            echo "::endgroup::"
+          done
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Lambda unit tests
+        run: uv run --group dev pytest
+
+      - name: Checkov
+        run: uv run --group dev checkov --config-file .checkov.yaml
+
+  plan:
+    name: Plan (read-only)
+    if: github.event_name == 'pull_request'
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: envs/dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Init
+        run: terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="kms_key_id=${{ vars.TF_STATE_KMS_KEY_ARN }}"
+
+      - name: Plan
+        run: |
+          terraform plan -lock=false -no-color -out=tfplan | tee plan.txt
+          terraform show -no-color tfplan > plan-full.txt
+
+      - name: Post plan to the pull request
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let plan = fs.readFileSync('envs/dev/plan-full.txt', 'utf8');
+            const max = 60000;
+            if (plan.length > max) plan = plan.slice(0, max) + '\n... (truncated; see the workflow log)';
+            const summary = (fs.readFileSync('envs/dev/plan.txt', 'utf8').match(/^(Plan:.*|No changes\..*)$/m) || ['(no summary)'])[0];
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: `### Terraform plan: \`envs/dev\`\n**${summary}**\n<details><summary>Full plan</summary>\n\n\`\`\`\n${plan}\n\`\`\`\n</details>\n\nRun: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            });
+
+  drift:
+    name: Drift check (read-only)
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: envs/dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Init
+        run: terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="kms_key_id=${{ vars.TF_STATE_KMS_KEY_ARN }}"
+
+      - name: Plan (exit code 2 means drift)
+        run: |
+          set +e
+          terraform plan -lock=false -no-color -detailed-exitcode
+          code=$?
+          if [ "$code" -eq 2 ]; then echo "::error::Drift detected: AWS does not match main. Investigate under the Incident Response Policy."; fi
+          exit $code
+
+  apply:
+    name: Apply (protected environment)
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: envs/dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Init
+        run: terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="kms_key_id=${{ vars.TF_STATE_KMS_KEY_ARN }}"
+
+      - name: Apply
+        run: terraform apply -auto-approve -no-color

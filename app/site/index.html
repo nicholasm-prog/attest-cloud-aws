@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AttestCloud</title>
+  <style>
+    :root {
+      --ac-navy: #0F2A44; --ac-teal: #0FA3A3; --ac-teal-dark: #0B7A7A;
+      --ac-pass: #1F9D55; --ac-fail: #C93C3C; --ac-cloud-gray: #F4F7FA;
+      --ac-border: #D5DDE5; --ac-slate: #5B6B7C; --ac-ink: #1A1F24;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, "Segoe UI", Helvetica, Arial, sans-serif; color: var(--ac-ink); background: var(--ac-cloud-gray); }
+    header { background: var(--ac-navy); color: #fff; padding: 24px 16px; }
+    header h1 { margin: 0; font-size: 28px; }
+    header h1 span { color: #2CC4C4; }
+    header p { margin: 4px 0 0; color: #C9D6E2; }
+    main { max-width: 760px; margin: 0 auto; padding: 24px 16px; }
+    .card { background: #fff; border: 1px solid var(--ac-border); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    .status { font-weight: 600; }
+    .pass { color: var(--ac-pass); } .fail { color: var(--ac-fail); }
+    ul { padding-left: 20px; } li { margin: 4px 0; }
+    code { font-family: "JetBrains Mono", Consolas, monospace; font-size: 14px; }
+    a { color: var(--ac-teal-dark); }
+  </style>
+  <script src="config.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Attest<span>Cloud</span></h1>
+    <p>Compliant by default. Provable on demand.</p>
+  </header>
+  <main>
+    <div class="card">
+      <h2>API status</h2>
+      <p>Checking <code>/health</code>: <span id="status" class="status">…</span></p>
+    </div>
+    <div class="card">
+      <h2>How this page is protected</h2>
+      <ul>
+        <li>Served only over HTTPS by CloudFront, with security headers (HSTS, X-Frame-Options, and more).</li>
+        <li>The S3 bucket behind it is private; only this CloudFront distribution can read it.</li>
+        <li>The API's data routes require AWS IAM signatures; only the health check is public.</li>
+        <li>Data is encrypted with a customer-managed KMS key and backed up with point-in-time recovery.</li>
+        <li>Every API call in the account is recorded by CloudTrail and watched by GuardDuty and Security Hub.</li>
+      </ul>
+    </div>
+  </main>
+  <script>
+    const el = document.getElementById("status");
+    fetch(new URL("health", window.ATTESTCLOUD_API))
+      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then(d => { el.textContent = d.status === "ok" ? "healthy" : "unexpected response"; el.className = "status " + (d.status === "ok" ? "pass" : "fail"); })
+      .catch(() => { el.textContent = "unreachable"; el.className = "status fail"; });
+  </script>
+</body>
+</html>

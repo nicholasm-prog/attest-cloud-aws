@@ -1,0 +1,37 @@
+# Checkov runs on every pull request. Each skipped check is a deliberate,
+# documented risk acceptance; see compliance/control-matrix.md, "Known gaps".
+directory:
+  - modules
+  - envs
+  - bootstrap
+framework:
+  - terraform
+skip-path:
+  - compliance/drift-scenarios
+compact: true
+quiet: true
+skip-check:
+  # S3 access logging for the log and state buckets themselves (log-of-logs adds cost, little value at this size)
+  - CKV_AWS_18
+  # S3 cross-region replication (single-region demo; versioning covers recovery)
+  - CKV_AWS_144
+  # S3 event notifications
+  - CKV2_AWS_62
+  # Lambda dead-letter queue (API is synchronous; errors return to the caller)
+  - CKV_AWS_116
+  # Lambda code signing (would need AWS Signer profile; out of scope for the demo)
+  - CKV_AWS_272
+  # CloudFront WAF (about $5/month minimum; listed as a known gap)
+  - CKV_AWS_68
+  - CKV2_AWS_47
+  # CloudFront access logging (needs an ACL-enabled bucket; listed as a known gap)
+  - CKV_AWS_86
+  # CloudFront TLS minimum version and custom certificate (default *.cloudfront.net certificate; fix with a custom domain + ACM)
+  - CKV_AWS_174
+  - CKV2_AWS_42
+  # CloudFront origin failover (single static origin)
+  - CKV_AWS_310
+  # CloudFront geo restriction (public demo site, no regional data requirements)
+  - CKV_AWS_374
+  # GuardDuty organization auto-enable (single account, no AWS Organizations yet)
+  - CKV2_AWS_3

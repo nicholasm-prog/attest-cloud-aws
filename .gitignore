@@ -1,0 +1,31 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.build/
+
+# Variable values and backend config can hold account details: keep them local
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+backend.hcl
+
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Prowler output (copy the reports you want to keep into compliance/evidence/)
+output/

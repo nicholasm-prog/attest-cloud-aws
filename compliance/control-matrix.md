@@ -1,0 +1,71 @@
+# SOC 2 control matrix
+
+Maps the SOC 2 Trust Services Criteria (2017, revised points of focus 2022) to what this repository implements, and where the evidence comes from. Scope: the AttestCloud `dev` AWS account and this GitHub repository.
+
+**Evidence sources:** **TF** = Terraform code in this repo · **V** = Vanta test · **P** = Prowler `soc2_aws` check · **GH** = GitHub settings/history · **Doc** = policy in `compliance/policies/`
+
+## Control environment and governance (CC1–CC5)
+
+| Criterion | Control | Implemented by | Evidence |
+|---|---|---|---|
+| CC1.3 / CC2.1 | Every resource has an accountable owner | `default_tags` (`Owner`, `VantaOwner`) in `envs/dev/versions.tf` | TF, V (resource ownership tests) |
+| CC2.2 | Security policies written and versioned | `compliance/policies/*.md`, changed only via PR | Doc, GH |
+| CC3.2 | Risks identified and accepted explicitly | "Known gaps" below; `.checkov.yaml` skip list with reasons | Doc, TF |
+| CC5.2 | Technology controls defined as code | All infrastructure in Terraform modules | TF |
+
+## Logical and physical access (CC6)
+
+| Criterion | Control | Implemented by | Evidence |
+|---|---|---|---|
+| CC6.1 | Strong password policy | `security-baseline`: `aws_iam_account_password_policy` | TF, V, P |
+| CC6.1 | No long-lived CI credentials | `iam-identity`: GitHub OIDC provider + roles | TF, V (IAM user/access key tests) |
+| CC6.1 | Least privilege for workloads | `secure-serverless-app`: Lambda role limited to Scan/PutItem on one table | TF, P |
+| CC6.1 | API data routes require authentication | `secure-serverless-app`: `authorization_type = "AWS_IAM"` on `/items` | TF |
+| CC6.1 | Human access via SSO with MFA, root MFA | IAM Identity Center + root MFA (set up in the console, see README) | V (MFA tests), P |
+| CC6.2 / CC6.3 | Access changes are reviewed | IAM changes only through Terraform PRs; `iam-policy-changes` alarm catches console edits | GH, TF |
+| CC6.6 | No public data stores | Account-level and bucket-level S3 public access blocks; CloudFront OAC | TF, V, P |
+| CC6.6 | Network isolation | `network`: private subnets, no IGW/NAT, default SG with no rules | TF, P |
+| CC6.6 | External access is detected | IAM Access Analyzer | TF, V |
+| CC6.7 | Encryption at rest | KMS keys with rotation for logs, state and app data; default EBS encryption | TF, V, P |
+| CC6.7 | Encryption in transit | Bucket policies deny non-TLS; CloudFront redirects to HTTPS | TF, P |
+| CC6.8 | Malicious activity detected | GuardDuty | TF, V |
+| CC9.2 | Vendor access is least privilege | `vanta-integration`: SecurityAudit + explicit deny on data reads | TF |
+
+## System operations (CC7)
+
+| Criterion | Control | Implemented by | Evidence |
+|---|---|---|---|
+| CC7.1 | Configuration is monitored | AWS Config recorder (all resources); Security Hub FSBP standard | TF, V, P |
+| CC7.2 | Audit logging | CloudTrail: all regions, log file validation, KMS, CloudWatch Logs | TF, V, P |
+| CC7.2 | Logs retained ≥ 1 year | 365-day retention on log groups; S3 lifecycle | TF, V |
+| CC7.2 | Network and app logging | VPC Flow Logs, API Gateway access logs, Lambda JSON logs, X-Ray | TF |
+| CC7.3 | Security events alert a person | 5 CloudTrail metric alarms + Lambda error alarm → SNS → email | TF, V |
+| CC7.4 / CC7.5 | Incidents handled consistently | `policies/incident-response.md` | Doc |
+
+## Change management (CC8)
+
+| Criterion | Control | Implemented by | Evidence |
+|---|---|---|---|
+| CC8.1 | Changes are peer-reviewed | Branch protection on `main` with 1 required approval | GH, V (GitHub tests) |
+| CC8.1 | Changes are tested before release | CI: `fmt`, `terraform test`, Checkov, pytest, plan posted on the PR | GH |
+| CC8.1 | Separation of duties for deploys | Read-only plan role for PRs; apply role only from the protected `dev` environment | TF, GH |
+| CC8.1 | Drift is detected and reverted | Daily drift-check job (`plan -detailed-exitcode`), Vanta/Prowler scans; revert via manual apply; see `drift-scenarios/` | GH, V, P |
+
+## Availability (A1)
+
+| Criterion | Control | Implemented by | Evidence |
+|---|---|---|---|
+| A1.1 | Capacity and abuse limits | API throttling (5 req/s, burst 10), Lambda concurrency cap of 5, cost budget | TF |
+| A1.2 | Backups | DynamoDB point-in-time recovery + deletion protection; S3 versioning | TF, V, P |
+| A1.3 | Recovery is tested | Restore drill in `policies/backup-and-recovery.md` | Doc, evidence screenshots |
+
+## Known gaps (accepted risks)
+
+| Gap | Why accepted | How to close |
+|---|---|---|
+| No WAF on CloudFront or the API | About $5+/month minimum; demo has no sensitive public endpoints | Add `aws_wafv2_web_acl` with AWS managed rule groups |
+| No CloudFront access logs | Needs an ACL-enabled log bucket | Use CloudFront standard logging v2 to CloudWatch Logs |
+| Default `*.cloudfront.net` certificate allows older TLS | No custom domain | Custom domain + ACM certificate, `minimum_protocol_version = "TLSv1.2_2021"` |
+| Audit bucket has no Object Lock | Keeps `terraform destroy` working in a learning account | Enable Object Lock in GOVERNANCE or COMPLIANCE mode |
+| Single region, single account | Free-tier budget | AWS Organizations with separate log-archive and security accounts |
+| Lambda code not signed | Needs AWS Signer setup | `aws_signer_signing_profile` + `code_signing_config_arn` |

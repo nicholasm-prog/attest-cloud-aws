@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 64" width="300" height="64" role="img" aria-label="AttestCloud logo (dark background)">
+  <!-- Mark (inverted for dark backgrounds) -->
+  <path d="M32 4 L56 13 V31 C56 46 45.5 55.5 32 60 C18.5 55.5 8 46 8 31 V13 Z" fill="#FFFFFF"/>
+  <path d="M21 39 a7 7 0 0 1 1.2-13.9 a10 10 0 0 1 19.3 2.4 a5.8 5.8 0 0 1 0.5 11.5 Z" fill="#0FA3A3"/>
+  <path d="M25.5 31.5 L30.5 36.5 L39.5 27" fill="none" stroke="#0F2A44" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Wordmark -->
+  <text x="70" y="42" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="30" font-weight="700" letter-spacing="-0.5">
+    <tspan fill="#FFFFFF">Attest</tspan><tspan fill="#2CC4C4">Cloud</tspan>
+  </text>
+</svg>
