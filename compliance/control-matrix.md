@@ -71,5 +71,6 @@ Maps the SOC 2 Trust Services Criteria (2017, revised points of focus 2022) to w
 | Audit bucket has no Object Lock | Keeps `terraform destroy` working in a learning account | Enable Object Lock in GOVERNANCE or COMPLIANCE mode |
 | Single region, single account | Free-tier budget | AWS Organizations with separate log-archive and security accounts |
 | Lambda code not signed | Needs AWS Signer setup | `aws_signer_signing_profile` + `code_signing_config_arn` |
+| Single maintainer approves their own deployments (`dev` has Prevent self-review off) | One-person project; every apply still needs an explicit, logged approval, and admins can't bypass it | Add a second reviewer and turn on Prevent self-review |
 | Apply runs a fresh plan, not the plan reviewed on the PR | Simpler pipeline; the concurrency group serializes runs and the `dev` approval gate shows the job | Save the PR plan as an artifact and apply that exact plan file |
 | Public repository: Actions logs show full plans (account ID, ARNs) | Portfolio project; sensitive variables are masked, and PR comments list resources only | Make the repository private |

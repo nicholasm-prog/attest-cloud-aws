@@ -64,7 +64,7 @@ Five jobs; the table below shows each trigger. The repository variables and secr
 - `.githooks/pre-commit` runs it on every commit. Turn the hook on with `git config core.hooksPath .githooks`; it's on in this clone.
 
 ### `compliance/`
-- `control-matrix.md`: maps 32 controls to SOC 2 criteria CC1–CC9 and A1, each with its evidence source, plus eight known gaps.
+- `control-matrix.md`: maps 32 controls to SOC 2 criteria CC1–CC9 and A1, each with its evidence source, plus nine known gaps.
 - `policies/`: four policies (access control, change management, incident response, backup and recovery).
 - `evidence/`: the layout for saved evidence.
 - `drift-scenarios/`:
@@ -147,12 +147,12 @@ On Windows, a very long folder path can push files in the Python environment pas
 ## Not done yet
 
 - **Not applied to AWS.** No `bootstrap`, `envs/dev` or drift scenario has been run against a real account, so nothing AWS-side has been checked. That includes the KMS key policies, the CloudTrail and Config bucket permissions, Security Hub's standard ARN and the Vanta role.
-- **GitHub isn't configured.**
+- **GitHub is only partly configured.**
+  - Done, confirmed through GitHub's API on 2026-11-30: the `dev` environment requires a review from `nicholasm-prog`, admins can't bypass it, and only `main` can deploy. Prevent self-review is off because there's one maintainer; this is listed as a known gap.
   - Branch protection isn't set on `main`.
-  - The `dev` environment has no required reviewers. GitHub creates it on the first apply run, and it stays unprotected until a reviewer is added.
   - The repository variables and secrets aren't set.
   - Secret scanning, push protection and approval for outside collaborators' workflows aren't turned on.
-  - The approval question is undecided. GitHub won't let you approve your own pull request, so with one maintainer, "1 required approval" on `main` blocks every merge. Either add a second reviewer, or let admins bypass the rule and record that as a known gap.
+  - Pull request approvals on `main` are undecided. GitHub won't let you approve your own pull request, so with one maintainer, "1 required approval" on `main` blocks every merge. Either add a second reviewer, or let admins bypass that rule and record it as a known gap.
   
   Until these are in place, the Apply job fails on every push to `main`, and the workflow runs since the first push haven't been reviewed.
 - **No evidence yet.** Vanta isn't connected and Prowler hasn't been run, so `compliance/evidence/` is empty.
