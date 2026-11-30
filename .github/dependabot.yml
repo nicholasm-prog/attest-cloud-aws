@@ -1,5 +1,8 @@
 # Keeps pinned actions, Terraform providers and Python packages current.
 # Each update arrives as a pull request and goes through the normal checks and review (SOC 2 CC8.1).
+#
+# Minor and patch updates are grouped into one PR per ecosystem. Major updates are left out of the
+# groups, so each major version jump arrives as its own PR to review against its changelog.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -7,8 +10,9 @@ updates:
     schedule:
       interval: weekly
     groups:
-      actions:
+      actions-minor-patch:
         patterns: ["*"]
+        update-types: [minor, patch]
 
   - package-ecosystem: terraform
     directories:
@@ -18,13 +22,20 @@ updates:
     schedule:
       interval: weekly
     groups:
-      terraform-providers:
+      terraform-providers-minor-patch:
         patterns: ["*"]
+        update-types: [minor, patch]
 
   - package-ecosystem: uv
     directory: /
     schedule:
       interval: weekly
     groups:
-      python:
+      python-minor-patch:
         patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # pytest 9.2+ needs packaging>=24, but Checkov 3.2 pins packaging<24, so the update can't
+      # resolve. Remove this once Checkov allows packaging 24.
+      - dependency-name: pytest
+        versions: [">=9.2.0"]
