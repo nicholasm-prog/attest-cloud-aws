@@ -149,10 +149,13 @@ On Windows, a very long folder path can push files in the Python environment pas
 - **Not applied to AWS.** No `bootstrap`, `envs/dev` or drift scenario has been run against a real account, so nothing AWS-side has been checked. That includes the KMS key policies, the CloudTrail and Config bucket permissions, Security Hub's standard ARN and the Vanta role.
 - **GitHub is only partly configured.**
   - Done, confirmed through GitHub's API on 2026-11-30: the `dev` environment requires a review from `nicholasm-prog`, admins can't bypass it, and only `main` can deploy. Prevent self-review is off because there's one maintainer; this is listed as a known gap.
-  - Branch protection isn't set on `main`.
+  - Done, confirmed through GitHub's API on 2026-11-30: the `main` ruleset is active.
+    - Deleting and force-pushing `main` are blocked.
+    - Changes need a pull request, with 0 required approvals (one maintainer; human approval happens at the `dev` deployment gate). PRs merge by squash only.
+    - `Static checks and tests` and `Secret scan` must pass, on a branch that's up to date with `main`.
+  - Add `Plan (read-only)` as a required check once AWS is set up. Until then it fails on every PR.
   - The repository variables and secrets aren't set.
   - Secret scanning, push protection and approval for outside collaborators' workflows aren't turned on.
-  - Pull request approvals on `main` are undecided. GitHub won't let you approve your own pull request, so with one maintainer, "1 required approval" on `main` blocks every merge. Either add a second reviewer, or let admins bypass that rule and record it as a known gap.
   
   Until these are in place, the Apply job fails on every push to `main`, and the workflow runs since the first push haven't been reviewed.
 - **No evidence yet.** Vanta isn't connected and Prowler hasn't been run, so `compliance/evidence/` is empty.
