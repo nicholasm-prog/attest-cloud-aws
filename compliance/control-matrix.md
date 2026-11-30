@@ -46,7 +46,7 @@ Maps the SOC 2 Trust Services Criteria (2017, revised points of focus 2022) to w
 
 | Criterion | Control | Implemented by | Evidence |
 |---|---|---|---|
-| CC8.1 | Changes are peer-reviewed | Branch protection on `main` with 1 required approval | GH, V (GitHub tests) |
+| CC8.1 | Changes go through a pull request | `main` ruleset: PR required, squash merges only, no force pushes or deletion, no bypass | GH, V (GitHub tests) |
 | CC8.1 | Changes are tested before release | CI: `fmt`, `terraform test`, Checkov, pytest, plan posted on the PR | GH |
 | CC8.1 | Separation of duties for deploys | Read-only plan role for PRs; apply role only from the protected `dev` environment | TF, GH |
 | CC8.1 | No secrets enter the repository | gitleaks over full history on every PR and push; `.gitignore` for tfvars, backend config, state and `.env` | GH |
@@ -71,6 +71,6 @@ Maps the SOC 2 Trust Services Criteria (2017, revised points of focus 2022) to w
 | Audit bucket has no Object Lock | Keeps `terraform destroy` working in a learning account | Enable Object Lock in GOVERNANCE or COMPLIANCE mode |
 | Single region, single account | Free-tier budget | AWS Organizations with separate log-archive and security accounts |
 | Lambda code not signed | Needs AWS Signer setup | `aws_signer_signing_profile` + `code_signing_config_arn` |
-| Single maintainer approves their own deployments (`dev` has Prevent self-review off) | One-person project; every apply still needs an explicit, logged approval, and admins can't bypass it | Add a second reviewer and turn on Prevent self-review |
+| Single maintainer approves their own deployments (`dev` has Prevent self-review off), and pull requests need 0 approvals | One-person project: GitHub won't let an author approve their own PR. Every change still goes through a PR with required checks, and every apply needs an explicit, logged approval that admins can't bypass | Add a second reviewer, require 1 PR approval, and turn on Prevent self-review |
 | Apply runs a fresh plan, not the plan reviewed on the PR | Simpler pipeline; the concurrency group serializes runs and the `dev` approval gate shows the job | Save the PR plan as an artifact and apply that exact plan file |
 | Public repository: Actions logs show full plans (account ID, ARNs) | Portfolio project; sensitive variables are masked, and PR comments list resources only | Make the repository private |
