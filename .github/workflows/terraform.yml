@@ -31,9 +31,9 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: terraform-dev
-  cancel-in-progress: false
+# No workflow-level concurrency group: checks, secret scan, plan and drift never wait on a deployment.
+# Only the apply job is serialized (see below), so a deployment waiting for approval cannot
+# queue or cancel other runs.
 
 env:
   AWS_REGION: us-east-1
@@ -184,6 +184,11 @@ jobs:
     needs: [secret-scan, checks]
     runs-on: ubuntu-latest
     environment: dev
+    # One apply at a time against the account. A newer queued apply replaces an older queued one
+    # (the newer one applies the latest main); an apply in progress or waiting for approval is never cancelled.
+    concurrency:
+      group: terraform-dev-apply
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
