@@ -75,7 +75,7 @@ uv run python scripts/check.py        # every check: fmt, validate, terraform te
 See [PROCESS.md](PROCESS.md) for how changes are planned, checked and committed.
 
 ## Cost
-This is designed to stay within the AWS Free Plan credits: no NAT Gateway, EC2, RDS or EKS. The ongoing costs are a few KMS keys (about $1/month each), and GuardDuty, Security Hub and Config after their trials (usually a few dollars a month at this size). A $10 budget alert is built in.
+This is designed to stay within the AWS Free Plan credits: no NAT Gateway, EC2, RDS or EKS. The ongoing costs are a few KMS keys (about $1/month each), and GuardDuty, Security Hub and Config after their trials (usually a few dollars a month at this size). The `ai-gateway` VPC endpoint adds about $7.30/month, plus Bedrock tokens per call. A $25 budget alert is built in.
 
 ## Teardown
 ```powershell

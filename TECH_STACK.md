@@ -33,4 +33,4 @@ Terraform 1.10 or later with the AWS provider pinned to `~> 6.0`; versions are p
 **Cost:** stay within the Free Plan credits.
 - No NAT Gateways, always-on RDS, EKS or EC2 instances that run all day.
 - Use VPC endpoints and serverless services instead.
-- An AWS Budget alert at $10 is part of `security-baseline`.
+- An AWS Budget alert at $25 (covering the `ai-gateway` endpoint, about $7.30/month) is part of `security-baseline`.
