@@ -3,7 +3,7 @@
 AttestCloud is AWS infrastructure written in Terraform that is built to pass SOC 2 checks and that proves it with evidence from Vanta and Prowler.
 
 - `bootstrap/`: run once, from a laptop. Creates the S3 bucket for Terraform state, with versioning, KMS encryption, a public access block and S3 native state locking (`use_lockfile = true`; no DynamoDB table). Its own state stays local and is never committed.
-- `modules/`: one module per concern: `security-baseline`, `iam-identity`, `network`, `secure-serverless-app` and `vanta-integration`. Each module has `main.tf`, `variables.tf`, `outputs.tf`, `versions.tf` and a `README.md`.
+- `modules/`: one module per concern: `security-baseline`, `iam-identity`, `network`, `secure-serverless-app`, `vanta-integration` and `ai-gateway` (governed access to Amazon Bedrock: one allow-listed in-region model, a guardrail, a private endpoint, encrypted invocation logs). Each module has `main.tf`, `variables.tf`, `outputs.tf`, `versions.tf` and a `README.md`.
   - Every variable has a `type`, a one-line `description` and, where it makes sense, a `validation` block.
   - Security settings are not inputs. Encryption, logging, public access blocks, backups and TLS are always on and cannot be switched off with a variable.
   - Every resource that stores data uses a customer-managed KMS key from the module.

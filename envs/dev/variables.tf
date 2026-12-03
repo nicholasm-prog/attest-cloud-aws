@@ -22,8 +22,8 @@ variable "alert_email" {
 
 variable "monthly_budget_usd" {
   type        = number
-  description = "Monthly cost budget in USD."
-  default     = 10
+  description = "Monthly cost budget in USD. Expected spend is roughly $15-20/month once trials end (KMS keys, the Bedrock VPC endpoint, GuardDuty, Security Hub, Config)."
+  default     = 25
 }
 
 variable "github_repository" {

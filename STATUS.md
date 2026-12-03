@@ -14,7 +14,7 @@ Run once from a laptop. Creates the Terraform state bucket:
 Its own state stays local and is git-ignored.
 
 ### `modules/`
-Five modules. Each has `main.tf`, `variables.tf`, `outputs.tf`, `versions.tf`, a `README.md` and `tests/*.tftest.hcl`. Every variable has a type and a description, and most have a validation. Security settings are not inputs.
+Six modules. Each has `main.tf`, `variables.tf`, `outputs.tf`, `versions.tf`, a `README.md` and `tests/*.tftest.hcl`. Every variable has a type and a description, and most have a validation. Security settings are not inputs.
 
 - **`security-baseline`**
   - Account guardrails: IAM password policy (14 characters, 90 days, 24 reuse), account-wide S3 public access block, EBS encryption by default, IAM Access Analyzer.
@@ -39,15 +39,23 @@ Five modules. Each has `main.tf`, `variables.tf`, `outputs.tf`, `versions.tf`, a
 - **`vanta-integration`**: the `vanta-auditor` role.
   - Vanta's account can assume it only with your external ID.
   - It has `SecurityAudit`, plus an explicit deny on reading data: S3 objects, DynamoDB items, secrets, parameters, log events and KMS decrypt.
+- **`ai-gateway`**: governed access to Amazon Bedrock (managed; no self-hosted model) at `POST /ai/ask`, which requires IAM (SigV4) signing.
+  - One model only: the Lambda role and the VPC endpoint policy allow `bedrock:InvokeModel` on a single foundation-model ARN. Cross-region and global inference profiles fail validation, so requests stay in us-east-1.
+  - Private path: a `bedrock-runtime` interface endpoint (one AZ, about $7.30/month), and the Lambda's only egress is HTTPS to it.
+  - A pinned Bedrock Guardrail version on every call: harmful-content and prompt-attack filters at HIGH; blocks credentials, government IDs and payment/bank numbers; masks emails, phones, addresses and names.
+  - Bedrock model invocation logging (prompts and answers) to a KMS-encrypted log group kept 365 days. The Lambda logs only metadata.
+  - Limits: prompts up to 4,000 characters, output capped by `max_output_tokens`, concurrency 2, plus an error alarm.
 
 ### `envs/dev/`
 Composes the modules and sets the S3 backend (bucket and key come from a git-ignored `backend.hcl`).
 - Every resource gets these tags: `Project`, `Environment`, `Owner`, `ManagedBy`, `Repository`, `VantaOwner`, `VantaDescription`, `VantaContainsUserData` and `VantaNonProd`.
 - The Vanta module is created only when `vanta` is set in `terraform.tfvars`.
+- The AI gateway uses `amazon.nova-micro-v1:0` with 512 output tokens. Changing the model is a reviewed change to `envs/dev/main.tf`.
 - The provider lock file is committed.
 
 ### `app/`
 - `app/lambda/handler.py`: routes `GET /health`, `GET /items` (up to 50 items) and `POST /items` (`name`, 1–100 characters), with unit tests in `app/lambda/tests/`.
+- `app/ai_gateway/gateway.py`: handles `POST /ai/ask` (`prompt`, 1–4,000 characters), calls Bedrock's Converse API with the guardrail, and never logs prompts or answers. Unit tests are in `app/ai_gateway/tests/`.
 - `app/site/index.html`: in AttestCloud's brand. It shows the API's health and lists how the page is protected.
 
 ### `.github/workflows/terraform.yml`
@@ -64,7 +72,7 @@ Five jobs; the table below shows each trigger. The repository variables and secr
 - `.githooks/pre-commit` runs it on every commit. Turn the hook on with `git config core.hooksPath .githooks`; it's on in this clone.
 
 ### `compliance/`
-- `control-matrix.md`: maps 32 controls to SOC 2 criteria CC1–CC9 and A1, each with its evidence source, plus nine known gaps.
+- `control-matrix.md`: maps 38 controls to SOC 2 criteria CC1–CC9, C1 and A1, each with its evidence source, plus ten known gaps.
 - `policies/`: four policies (access control, change management, incident response, backup and recovery).
 - `evidence/`: the layout for saved evidence.
 - `drift-scenarios/`:
@@ -79,15 +87,16 @@ Five jobs; the table below shows each trigger. The repository variables and secr
 
 ## Verified
 
-Checked locally on 2026-11-30 with `uv run python scripts/check.py` (24 of 24 steps passed, about 3 minutes), using Terraform 1.17.2, AWS provider 6.74.0, uv 0.13.10 and Python 3.12.16:
+Checked locally on 2026-12-02 with `uv run python scripts/check.py` (27 of 27 steps passed, about 3 minutes), using Terraform 1.17.2, AWS provider 6.74.0, uv 0.13.10 and Python 3.12.16:
 
 | Check | Result |
 |---|---|
 | `terraform fmt -check -recursive` | Clean |
-| `terraform validate` (5 modules, `envs/dev`, `bootstrap`, `drift-scenarios`) | All 8 valid |
-| `terraform test` (mock providers, no AWS account) | 18 of 18 pass: security-baseline 5, secure-serverless-app 4, iam-identity 3, network 3, vanta-integration 3 |
-| pytest | 8 of 8 pass |
-| Checkov (`.checkov.yaml`) | 330 passed, 0 failed, 11 skipped |
+| `terraform validate` (6 modules, `envs/dev`, `bootstrap`, `drift-scenarios`) | All 9 valid |
+| `terraform test` (mock providers, no AWS account) | 25 of 25 pass: ai-gateway 7, security-baseline 5, secure-serverless-app 4, iam-identity 3, network 3, vanta-integration 3 |
+| pytest | 19 of 19 pass: app API 8, AI gateway 11 |
+| Checkov (`.checkov.yaml`) | 437 passed, 0 failed, 13 skipped |
+| Mutation check | Widening the AI gateway's Bedrock permission to `"*"` makes its test fail, so the assertion really checks the policy |
 | Secret and personal-data scan | No keys, tokens or passwords found. Emails and account IDs are placeholders only (`you@example.com`, `123456789012`) |
 
 Not checked locally: the gitleaks and workflow changes. They run only in GitHub Actions.
@@ -121,7 +130,7 @@ On Windows, a very long folder path can push files in the Python environment pas
 | `github_repository` | yes | `owner/name` allowed to assume the CI roles |
 | `state_bucket_name` | yes | From `bootstrap` output |
 | `state_kms_key_arn` | yes | From `bootstrap` output |
-| `monthly_budget_usd` | no (10) | Budget limit |
+| `monthly_budget_usd` | no (25) | Budget limit; expected spend is about $15–20/month once free trials end |
 | `region` | no (`us-east-1`) | AWS region |
 | `vanta` | no (null) | `{ aws_account_id, external_id }` from Vanta |
 
@@ -129,6 +138,8 @@ On Windows, a very long folder path can push files in the Python environment pas
 |---|---|
 | `site_url` | Open in a browser |
 | `api_url` | Base URL; `<api_url>health` is public |
+| `ai_ask_url` | `POST {"prompt": "..."}` with SigV4 signing to reach Bedrock through the AI gateway |
+| `ai_invocation_log_group` | KMS-encrypted log group with Bedrock invocation logs |
 | `github_plan_role_arn` | GitHub variable `AWS_PLAN_ROLE_ARN` |
 | `github_apply_role_arn` | GitHub variable `AWS_APPLY_ROLE_ARN` |
 | `audit_log_bucket` | Where CloudTrail and Config logs land |
@@ -139,14 +150,17 @@ On Windows, a very long folder path can push files in the Python environment pas
 | Job | Trigger | AWS role | What it does |
 |---|---|---|---|
 | Secret scan | Every run except the daily schedule | none | gitleaks over the full git history |
-| Static checks and tests | Every run | none | `scripts/check.py`: fmt, `init` + `validate` for all 8 configurations, `terraform test`, pytest, Checkov |
+| Static checks and tests | Every run | none | `scripts/check.py`: fmt, `init` + `validate` for all 9 configurations, `terraform test`, pytest, Checkov |
 | Plan (read-only) | Pull request to `main` | plan | `terraform plan`, then posts the list of changing resources to the PR |
 | Drift check (read-only) | Daily at 06:17 UTC | plan | `plan -detailed-exitcode`; fails if AWS no longer matches `main` |
 | Apply (protected environment) | Push to `main`, or a manual run | apply, in the `dev` environment | `terraform apply` |
 
 ## Not done yet
 
-- **Not applied to AWS.** No `bootstrap`, `envs/dev` or drift scenario has been run against a real account, so nothing AWS-side has been checked. That includes the KMS key policies, the CloudTrail and Config bucket permissions, Security Hub's standard ARN and the Vanta role.
+- **Not applied to AWS.** The AWS account exists, but no `bootstrap`, `envs/dev` or drift scenario has been run against it, so nothing AWS-side has been checked.
+  - That includes the KMS key policies, the CloudTrail and Config bucket permissions, Security Hub's standard ARN and the Vanta role.
+  - For the AI gateway: the guardrail's PII types, the invocation logging role, the endpoint policy, and whether `amazon.nova-micro-v1:0` is enabled for the account.
+- **The AWS account is set up as an Organization.** Upgrading to the Paid plan created it, with a management account, an identity (delegated admin) account, and the workload account **Caffeine Driven Development**, which is where Terraform deploys.
 - **GitHub is only partly configured.**
   - Done, confirmed through GitHub's API on 2026-11-30: the `dev` environment requires a review from `nicholasm-prog`, admins can't bypass it, and only `main` can deploy. Prevent self-review is off because there's one maintainer; this is listed as a known gap.
   - Done, confirmed through GitHub's API on 2026-11-30: the `main` ruleset is active.
@@ -159,5 +173,5 @@ On Windows, a very long folder path can push files in the Python environment pas
   
   Until these are in place, the Apply job fails on every push to `main`, and the workflow runs since the first push haven't been reviewed.
 - **No evidence yet.** Vanta isn't connected and Prowler hasn't been run, so `compliance/evidence/` is empty.
-- **Manual controls aren't done.** IAM Identity Center and root MFA (SPEC.md calls these "manual") are console steps that haven't been done yet.
-- **Out of scope, as SPEC.md says:** a production environment or multi-account AWS Organization, a custom domain with an ACM certificate, WAF, CloudFront access logs, real customer data, and a formal SOC 2 audit.
+- **Manual controls are reported done but not yet verified.** You've reported MFA on the AWS Builder ID sign-in and IAM Identity Center set up with an AdministratorAccess permission set. Neither has been checked from the CLI yet: `aws configure sso` is still to do.
+- **Out of scope, as SPEC.md says:** a production environment, separate log-archive and security accounts, an organization-wide Bedrock policy (SCP), a custom domain with an ACM certificate, WAF, CloudFront access logs, real customer data, and a formal SOC 2 audit.

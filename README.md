@@ -16,6 +16,7 @@ modules/
   network                private VPC, no NAT, gateway endpoints, flow logs
   secure-serverless-app  CloudFront + private S3 site, HTTP API -> Lambda -> DynamoDB (KMS, PITR)
   vanta-integration      read-only auditor role for Vanta, denied customer data
+  ai-gateway             Amazon Bedrock behind IAM auth: one in-region model, guardrail, PrivateLink, encrypted logs
 envs/dev/                composes the modules
 bootstrap/               remote state bucket (run once)
 ```
