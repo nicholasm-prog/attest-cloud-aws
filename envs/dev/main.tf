@@ -46,6 +46,23 @@ module "app" {
   security_alerts_topic_arn = module.security_baseline.security_alerts_topic_arn
 }
 
+# Governed access to Amazon Bedrock (managed; no self-hosted model): POST /ai/ask with IAM auth.
+module "ai_gateway" {
+  source = "../../modules/ai-gateway"
+
+  name_prefix               = local.name_prefix
+  model_id                  = "amazon.nova-micro-v1:0"
+  max_output_tokens         = 512
+  lambda_source_dir         = "${local.repo_root}/app/ai_gateway"
+  build_dir                 = "${path.root}/.build"
+  vpc_id                    = module.network.vpc_id
+  private_subnet_ids        = module.network.private_subnet_ids
+  api_id                    = module.app.api_id
+  api_execution_arn         = module.app.api_execution_arn
+  log_retention_days        = local.log_retention_days
+  security_alerts_topic_arn = module.security_baseline.security_alerts_topic_arn
+}
+
 # Created only once you've filled in `vanta` in terraform.tfvars.
 module "vanta" {
   source = "../../modules/vanta-integration"
