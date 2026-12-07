@@ -26,6 +26,8 @@ Maps the SOC 2 Trust Services Criteria (2017, revised points of focus 2022) to w
 | CC6.6 | No public data stores | Account-level and bucket-level S3 public access blocks; CloudFront OAC | TF, V, P |
 | CC6.6 | Network isolation | `network`: private subnets, no IGW/NAT, default SG with no rules | TF, P |
 | CC6.6 | External access is detected | IAM Access Analyzer | TF, V |
+| CC6.1 | AI use is limited to one approved model and approved callers | `ai-gateway`: IAM and the VPC endpoint policy allow `bedrock:InvokeModel` on one foundation-model ARN only; `POST /ai/ask` requires IAM (SigV4) auth | TF |
+| CC6.6 | AI traffic never uses the public internet | `ai-gateway`: `bedrock-runtime` interface VPC endpoint with private DNS; the gateway Lambda's only egress is HTTPS to it | TF |
 | CC6.7 | Encryption at rest | KMS keys with rotation for logs, state and app data; default EBS encryption | TF, V, P |
 | CC6.7 | Encryption in transit | Bucket policies deny non-TLS; CloudFront redirects to HTTPS | TF, P |
 | CC6.8 | Malicious activity detected | GuardDuty | TF, V |
@@ -39,6 +41,7 @@ Maps the SOC 2 Trust Services Criteria (2017, revised points of focus 2022) to w
 | CC7.2 | Audit logging | CloudTrail: all regions, log file validation, KMS, CloudWatch Logs | TF, V, P |
 | CC7.2 | Logs retained ≥ 1 year | 365-day retention on log groups; S3 lifecycle | TF, V |
 | CC7.2 | Network and app logging | VPC Flow Logs, API Gateway access logs, Lambda JSON logs, X-Ray | TF |
+| CC7.2 | AI usage is logged | Bedrock model invocation logging (caller, model, prompt, answer) to a KMS-encrypted log group kept 365 days; the gateway's own logs hold metadata only | TF |
 | CC7.3 | Security events alert a person | 5 CloudTrail metric alarms + Lambda error alarm → SNS → email | TF, V |
 | CC7.4 / CC7.5 | Incidents handled consistently | `policies/incident-response.md` | Doc |
 
@@ -53,11 +56,19 @@ Maps the SOC 2 Trust Services Criteria (2017, revised points of focus 2022) to w
 | CC8.1 | CI supply chain is controlled | Actions pinned to commit SHAs; Dependabot updates via reviewed PRs; secrets only in jobs that talk to AWS | GH |
 | CC8.1 | Drift is detected and reverted | Daily drift-check job (`plan -detailed-exitcode`), Vanta/Prowler scans; revert via manual apply; see `drift-scenarios/` | GH, V, P |
 
+## Confidentiality (C1)
+
+| Criterion | Control | Implemented by | Evidence |
+|---|---|---|---|
+| C1.1 | Data sent to AI stays in the region and with AWS | `ai-gateway`: only in-region model IDs pass validation (cross-region and global inference profiles are rejected); per AWS's Bedrock terms, prompts are not stored, not used for training and not shared with model providers | TF, Doc (AWS Bedrock data protection page, AWS Artifact SOC report) |
+| C1.1 | Secrets and sensitive identifiers never reach the model | Bedrock Guardrail on every call: blocks credentials, government IDs and payment/bank numbers; masks emails, phones, addresses and names; prompt-attack filter at HIGH; pinned guardrail version | TF |
+| C1.1 | AI prompts and answers are protected at rest | Customer-managed KMS key (rotated) for invocation logs, gateway logs, Lambda environment and the guardrail | TF |
+
 ## Availability (A1)
 
 | Criterion | Control | Implemented by | Evidence |
 |---|---|---|---|
-| A1.1 | Capacity and abuse limits | API throttling (5 req/s, burst 10), Lambda concurrency cap of 5, cost budget | TF |
+| A1.1 | Capacity and abuse limits | API throttling (5 req/s, burst 10), Lambda concurrency caps (app 5, AI gateway 2), AI prompt and output-token caps, cost budget | TF |
 | A1.2 | Backups | DynamoDB point-in-time recovery + deletion protection; S3 versioning | TF, V, P |
 | A1.3 | Recovery is tested | Restore drill in `policies/backup-and-recovery.md` | Doc, evidence screenshots |
 
@@ -69,7 +80,8 @@ Maps the SOC 2 Trust Services Criteria (2017, revised points of focus 2022) to w
 | No CloudFront access logs | Needs an ACL-enabled log bucket | Use CloudFront standard logging v2 to CloudWatch Logs |
 | Default `*.cloudfront.net` certificate allows older TLS | No custom domain | Custom domain + ACM certificate, `minimum_protocol_version = "TLSv1.2_2021"` |
 | Audit bucket has no Object Lock | Keeps `terraform destroy` working in a learning account | Enable Object Lock in GOVERNANCE or COMPLIANCE mode |
-| Single region, single account | Free-tier budget | AWS Organizations with separate log-archive and security accounts |
+| Single region; workloads, logs and security tooling in one member account | An AWS Organization exists (management, identity and workload accounts), but log archive and security tooling aren't split into their own accounts yet | Add log-archive and security accounts; aggregate CloudTrail, Config and Security Hub there |
+| No organization-wide policy restricting Bedrock to approved models and regions | The management account isn't managed by this repository; inside the workload account, IAM and the endpoint policy already restrict it | Add a service control policy (SCP) in the management account denying Bedrock outside us-east-1 and the approved model |
 | Lambda code not signed | Needs AWS Signer setup | `aws_signer_signing_profile` + `code_signing_config_arn` |
 | Single maintainer approves their own deployments (`dev` has Prevent self-review off), and pull requests need 0 approvals | One-person project: GitHub won't let an author approve their own PR. Every change still goes through a PR with required checks, and every apply needs an explicit, logged approval that admins can't bypass | Add a second reviewer, require 1 PR approval, and turn on Prevent self-review |
 | Apply runs a fresh plan, not the plan reviewed on the PR | Simpler pipeline; the concurrency group serializes runs and the `dev` approval gate shows the job | Save the PR plan as an artifact and apply that exact plan file |

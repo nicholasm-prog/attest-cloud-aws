@@ -38,7 +38,7 @@ The goal is a SOC 2 readiness review where the evidence comes from the system it
 - **Broken examples stay out of the real environment.** `compliance/drift-scenarios/` is deliberately non-compliant, for the demo only. It must never be referenced from `envs/dev/` or applied by CI.
 - **Vendors get the least access.** Vanta's role reads configuration only and is explicitly denied customer data.
 - **No secrets in the repository.** People sign in through IAM Identity Center with MFA, CI through OIDC, and Vanta through an external ID.
-- **Costs stay within the AWS Free Plan credits.** Amounts are in US dollars, and a $10/month budget alert is part of the baseline.
+- **Costs stay within the AWS Free Plan credits.** Amounts are in US dollars, and a $25/month budget alert is part of the baseline (raised from $10 for the `ai-gateway` VPC endpoint).
 
 ## Our records
 

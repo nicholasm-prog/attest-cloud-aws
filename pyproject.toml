@@ -17,5 +17,5 @@ dev = [
 package = false
 
 [tool.pytest.ini_options]
-testpaths = ["app/lambda/tests"]
-pythonpath = ["app/lambda"]
+testpaths = ["app/lambda/tests", "app/ai_gateway/tests"]
+pythonpath = ["app/lambda", "app/ai_gateway"]
